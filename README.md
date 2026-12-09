@@ -7,7 +7,7 @@ REST API in PHP and MySQL to record and compare sim racing lap times.
 
 - List drivers
 - Leaderboard per track, ordered by fastest lap
-- Create lap times with input validation and proper HTTP status codes
+- Full CRUD for lap times, with filters, pagination, input validation and proper HTTP status codes
 
 ## Requirements
 
@@ -28,7 +28,13 @@ REST API in PHP and MySQL to record and compare sim racing lap times.
 | --- | --- | --- |
 | GET | `/drivers.php` | List all drivers |
 | GET | `/leaderboard.php?track_id=1` | Lap times for a track, fastest first |
+| GET | `/lap_times.php` | List lap times (filters: `driver_id`, `track_id`, `car_id`; `limit`, `offset`) |
+| GET | `/lap_times.php?id=1` | Get one lap time |
 | POST | `/lap_times.php` | Create a lap time |
+| PUT | `/lap_times.php?id=1` | Replace a lap time |
+| DELETE | `/lap_times.php?id=1` | Delete a lap time |
+
+Responses: `200` OK, `201` created (returns the new `id`), `204` deleted, `400` invalid JSON or id, `404` not found, `405` wrong method, `422` invalid data or unknown driver/track/car.
 
 ### Example: create a lap time
 
