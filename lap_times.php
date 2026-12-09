@@ -82,6 +82,9 @@ function handleDbError(PDOException $e): void
     if (($e->errorInfo[1] ?? null) === 1452) {
         respond(422, ['error' => 'driver_id, track_id or car_id does not exist']);
     }
+        if (($e->errorInfo[1] ?? null) === 1062) {
+        respond(409, ['error' => 'This driver already has a lap time for this track on that date']);
+    }
     respond(500, ['error' => 'Server error']);
 }
 

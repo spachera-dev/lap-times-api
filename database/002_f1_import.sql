@@ -1,0 +1,16 @@
+USE lap_times;
+
+DELETE FROM lap_times;
+DELETE FROM drivers;
+DELETE FROM tracks;
+DELETE FROM cars;
+
+ALTER TABLE lap_times AUTO_INCREMENT = 1;
+ALTER TABLE drivers   AUTO_INCREMENT = 1;
+ALTER TABLE tracks    AUTO_INCREMENT = 1;
+ALTER TABLE cars      AUTO_INCREMENT = 1;
+
+ALTER TABLE drivers MODIFY country VARCHAR(50), ADD COLUMN external_id VARCHAR(50) NULL UNIQUE;
+ALTER TABLE tracks  MODIFY country VARCHAR(50), ADD COLUMN external_id VARCHAR(50) NULL UNIQUE;
+ALTER TABLE cars    ADD COLUMN external_id VARCHAR(50) NULL UNIQUE;
+ALTER TABLE lap_times ADD UNIQUE KEY uq_lap (driver_id, track_id, set_on);

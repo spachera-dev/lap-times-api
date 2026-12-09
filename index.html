@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lap Times</title>
+  <style>
+    :root { --accent: #0f766e; --bg: #f6f7f9; --text: #1f2933; --muted: #64748b; --border: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    main { max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { color: var(--accent); margin-bottom: 4px; }
+    h2 { margin-top: 0; }
+    .subtitle { color: var(--muted); margin-top: 0; }
+    section { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 20px; }
+    label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+    select, input, button { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; width: 100%; }
+    button { background: var(--accent); color: #fff; border-color: var(--accent); cursor: pointer; width: auto; }
+    button:hover { filter: brightness(1.1); }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 13px; font-weight: 600; }
+    td.time { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .error { color: #b91c1c; font-size: 14px; margin-top: 8px; }
+    .ok { color: var(--accent); font-size: 14px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Lap Times</h1>
+    <p class="subtitle">F1 2026 best qualifying laps, served by a PHP + MySQL REST API.</p>
+
+    <section>
+      <label for="track">Track</label>
+      <select id="track"></select>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Driver</th><th>Team</th><th>Time</th><th>Date</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" hidden>No lap times for this track yet.</p>
+    </section>
+
+    <section>
+      <h2>Add a lap time</h2>
+      <form id="lap-form">
+        <div class="grid">
+          <div><label for="driver">Driver</label><select id="driver"></select></div>
+          <div><label for="car">Team</label><select id="car"></select></div>
+          <div><label for="time">Time (m:ss.mmm)</label><input id="time" placeholder="1:23.456" required></div>
+          <div><label for="date">Date</label><input id="date" type="date" required></div>
+        </div>
+        <p><button type="submit">Save</button></p>
+        <div id="message" role="status"></div>
+      </form>
+      <p class="subtitle">The lap time is saved for the track selected above.</p>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    async function getJson(url, options) {
+      const res = await fetch(url, options);
+      const data = res.status === 204 ? null : await res.json();
+      if (!res.ok) {
+        throw { status: res.status, data };
+      }
+      return data;
+    }
+
+    function fillSelect(select, items, label) {
+      select.replaceChildren(...items.map((item) => {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = label(item);
+        return option;
+      }));
+    }
+
+    function parseTime(text) {
+      const m = /^(\d+):([0-5]\d)\.(\d{3})$/.exec(text.trim());
+      return m ? Number(m[1]) * 60000 + Number(m[2]) * 1000 + Number(m[3]) : null;
+    }
+
+    async function loadLeaderboard() {
+      const rows = await getJson(`leaderboard.php?track_id=${encodeURIComponent($('track').value)}`);
+      $('rows').replaceChildren(...rows.map((row, index) => {
+        const tr = document.createElement('tr');
+        [index + 1, row.driver, row.car, row.time, row.set_on].forEach((value, i) => {
+          const td = document.createElement('td');
+          td.textContent = value;
+          if (i === 3) td.className = 'time';
+          tr.appendChild(td);
+        });
+        return tr;
+      }));
+      $('empty').hidden = rows.length > 0;
+    }
+
+    $('lap-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = $('message');
+      message.className = 'error';
+
+      const timeMs = parseTime($('time').value);
+      if (!timeMs) {
+        message.textContent = 'Time must look like 1:23.456';
+        return;
+      }
+
+      try {
+        await getJson('lap_times.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            driver_id: Number($('driver').value),
+            track_id: Number($('track').value),
+            car_id: Number($('car').value),
+            time_ms: timeMs,
+            set_on: $('date').value,
+          }),
+        });
+        message.className = 'ok';
+        message.textContent = 'Lap time saved';
+        await loadLeaderboard();
+      } catch (err) {
+        const data = err.data || {};
+        message.textContent = data.error || Object.values(data.errors || {}).join(', ') || 'Something went wrong';
+      }
+    });
+
+    async function init() {
+      const [tracks, drivers, cars] = await Promise.all([
+        getJson('tracks.php'), getJson('drivers.php'), getJson('cars.php'),
+      ]);
+      fillSelect($('track'), tracks, (t) => t.name);
+      fillSelect($('driver'), drivers, (d) => d.name);
+      fillSelect($('car'), cars, (c) => c.name);
+      $('date').valueAsDate = new Date();
+      $('track').addEventListener('change', loadLeaderboard);
+      await loadLeaderboard();
+    }
+
+    init().catch(() => {
+      $('message').className = 'error';
+      $('message').textContent = 'Could not load data from the API';
+    });
+  </script>
+</body>
+</html>
